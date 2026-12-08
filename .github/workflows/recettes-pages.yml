@@ -1,0 +1,57 @@
+name: Publier le catalogue de recettes
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'recettes/**'
+      - '.github/workflows/recettes-pages.yml'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Installer CookCLI
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          archive=cook-0.42.0-linux-x86_64-musl.tar.gz
+          curl --fail --silent --show-error --location --retry 3 \
+            --output "$archive" "https://github.com/cooklang/cookcli/releases/download/v0.42.0/$archive"
+          printf '%s  %s\n' 88c1dda119964227425424143289124a0cce5e5aa0d1bc20ad465960669b83be "$archive" \
+            | sha256sum --check
+          tar -xzf "$archive" cook
+      - name: Générer le catalogue en français
+        shell: bash
+        run: |
+          "$RUNNER_TEMP/cook" build web _site --base-path recettes --lang fr-FR
+          test -s _site/index.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
